@@ -85,7 +85,7 @@ export const subscriberService = {
     if (!event) throw new Error("Event not found");
     const types = await TicketTypeModel.find({ eventId: event._id, status: "ACTIVE" }).sort({ price: 1 }).lean();
     const from = types[0] ? formatNaira(types[0].price) : "";
-    const day = event.startsAt.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" });
+    const day = event.startsAt.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Lagos" });
     const link = `${env.APP_URL}/events/${event.slug}`;
 
     const filter: Record<string, unknown> = { status: "subscribed" };

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Drawer } from "@/components/admin/ui/Drawer";
 import { Field, Toggle } from "@/components/admin/ui/Field";
 import { EmptyState } from "@/components/admin/ui/EmptyState";
+import { ConfirmDialog } from "@/components/admin/ui/Modal";
 import { useToast } from "@/components/admin/ui/Toast";
 
 export type TemplateRow = {
@@ -45,6 +46,8 @@ export function EmailsClient({
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
   const [resending, setResending] = useState<string | null>(null);
+  const [resendAllOpen, setResendAllOpen] = useState(false);
+  const [resendingAll, setResendingAll] = useState(false);
   const [preview, setPreview] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
 
@@ -126,6 +129,31 @@ export function EmailsClient({
     }
   };
 
+  const resendAllTickets = async () => {
+    setResendingAll(true);
+    try {
+      const res = await fetch("/api/v1/admin/emails/actions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "resend-all-tickets" }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error();
+      const r = data.data as { sent: number; failed: number; total: number };
+      toast(
+        r.total === 0
+          ? "No tickets to resend."
+          : `Re-sent ${r.sent} of ${r.total} ticket emails${r.failed ? ` — ${r.failed} failed` : ""} (QR code attached).`,
+      );
+      setResendAllOpen(false);
+    } catch {
+      toast("Couldn't resend — try again.", { error: true });
+    } finally {
+      setResendingAll(false);
+      void refreshLog(statusFilter || undefined);
+    }
+  };
+
   const vars = editing ? Array.from(new Set([...editing.subject.matchAll(/\[(\w+)\]/g), ...editing.body.matchAll(/\[(\w+)\]/g)].map((m) => m[1]))) : [];
 
   return (
@@ -177,7 +205,7 @@ export function EmailsClient({
         </div>
       ) : (
         <>
-          <div className="mb-3 flex gap-2">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
             {["", "SENT", "FAILED"].map((s) => (
               <button
                 key={s}
@@ -189,6 +217,13 @@ export function EmailsClient({
                 {s || "All"}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setResendAllOpen(true)}
+              className="a-btn a-btn-outline a-btn-sm ml-auto"
+            >
+              Resend all ticket emails
+            </button>
           </div>
           {log.length === 0 ? (
             <EmptyState icon="send" title="Nothing sent yet" body="Every email the site sends lands here — tickets, reminders, notifications." />
@@ -215,6 +250,16 @@ export function EmailsClient({
           )}
         </>
       )}
+
+      <ConfirmDialog
+        open={resendAllOpen}
+        onClose={() => setResendAllOpen(false)}
+        onConfirm={() => void resendAllTickets()}
+        title="Resend all ticket emails?"
+        body="Every guest with a valid ticket on a paid order gets a fresh ticket email — ticket code and QR code attached. Use this to fix emails that went out without a working QR."
+        confirmLabel="Send to everyone"
+        loading={resendingAll}
+      />
 
       <Drawer
         open={!!editing}

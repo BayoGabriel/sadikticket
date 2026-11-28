@@ -11,12 +11,21 @@ export type ScanResult =
   | { ok: true; name: string; ticketType: string; remaining: number }
   | { ok: false; reason: "already" | "wrong-event" | "unpaid" | "void" | "invalid"; message: string; checkedInAt?: Date; name?: string };
 
+// The QR in ticket emails encodes the verify URL, not the bare token —
+// pull the token back out so a door scan of an emailed ticket resolves.
+function normalizeToken(raw: string) {
+  const t = raw.trim();
+  const m = t.match(/\/ticket\/verify\/([^/?#]+)/);
+  return m ? m[1] : t;
+}
+
 export const checkinService = {
   // The token a door scanner reads can be the QR payload or a typed ticket code.
-  async scan(token: string, eventId: string, actor: AuthUser | { id: string; name: string }): Promise<ScanResult> {
+  async scan(rawToken: string, eventId: string, actor: AuthUser | { id: string; name: string }): Promise<ScanResult> {
     await connectDb();
+    const token = normalizeToken(rawToken);
     const ticket = await TicketModel.findOne({
-      $or: [{ qrToken: token }, { ticketCode: token.trim().toUpperCase() }],
+      $or: [{ qrToken: token }, { ticketCode: token.toUpperCase() }],
     }).lean<Ticket | null>();
     if (!ticket) return { ok: false, reason: "invalid", message: "That ticket doesn't exist." };
 

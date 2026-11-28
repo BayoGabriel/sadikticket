@@ -9,6 +9,7 @@ import { StatusChip } from "@/components/admin/ui/StatusChip";
 import { EmptyState } from "@/components/admin/ui/EmptyState";
 import { AdminTable } from "@/components/admin/ui/AdminTable";
 import { PrintButton } from "@/components/admin/PrintButton";
+import { ResendTicketsButton } from "@/components/admin/events/ResendTicketsButton";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,7 @@ export default async function EventAttendeesPage({
         subtitle={`${state.total} tickets · ${state.checkedIn} checked in · ${state.remaining} to arrive`}
       >
         <a href={`/api/v1/admin/attendees?event=${eventId}&format=csv`} className="a-btn a-btn-ghost a-btn-sm">CSV</a>
+        <ResendTicketsButton eventId={eventId} />
         <PrintButton />
         <Link href={`/admin/check-in?event=${eventId}`} className="a-btn a-btn-orange a-btn-sm">Check in</Link>
       </PageHeader>

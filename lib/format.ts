@@ -31,18 +31,24 @@ export function describeVerifyResult(r: {
   }
 }
 
-export function formatEventDate(iso: string | Date): string {
+// Events are always in Africa/Lagos (WAT) — pin the zone so the wall-clock
+// is right no matter where the server or the visitor's device sits.
+const EVENT_TZ = "Africa/Lagos";
+
+export function formatEventDate(iso: string | Date, timeZone = EVENT_TZ): string {
   const d = new Date(iso);
   return d.toLocaleDateString("en-NG", {
     weekday: "short",
     day: "numeric",
     month: "short",
+    timeZone,
   });
 }
 
-export function formatEventTime(iso: string | Date): string {
+export function formatEventTime(iso: string | Date, timeZone = EVENT_TZ): string {
   return new Date(iso).toLocaleTimeString("en-NG", {
     hour: "numeric",
     minute: "2-digit",
+    timeZone,
   });
 }

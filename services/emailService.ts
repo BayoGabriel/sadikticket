@@ -10,6 +10,14 @@ const transporter = nodemailer.createTransport({
   auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASS } : undefined,
 });
 
+// nodemailer accepts richer attachment shapes — this is all we send.
+type EmailAttachment = {
+  filename: string;
+  content: Buffer;
+  cid?: string;
+  contentType?: string;
+};
+
 function textToHtml(text: string) {
   return text
     .split(/\n{2,}/)
@@ -26,6 +34,7 @@ export const emailService = {
     html?: string;
     template?: string;
     meta?: Record<string, unknown>;
+    attachments?: EmailAttachment[];
   }) {
     const html = params.html ?? textToHtml(params.text ?? '');
     const logEntry = {
@@ -47,6 +56,7 @@ export const emailService = {
         to: params.to,
         subject: params.subject,
         html,
+        attachments: params.attachments,
       });
       await EmailLogModel.create({ ...logEntry, status: 'SENT' }).catch(() => {});
       return info;
@@ -61,19 +71,41 @@ export const emailService = {
   },
 
   // Legacy name used by the ticket flow — kept for compatibility.
-  async sendTicketEmail(params: { to: string; subject: string; html: string }) {
+  async sendTicketEmail(params: {
+    to: string;
+    subject: string;
+    html: string;
+    attachments?: EmailAttachment[];
+    meta?: Record<string, unknown>;
+  }) {
     return this.send({ ...params, template: 'ticket-confirmation' });
   },
 
   async resend(logId: string) {
     await connectDb();
     const { EmailLogModel: Log } = await import('@/models/emailLog');
-    const log = await Log.findById(logId).lean<{ to: string; subject: string; body?: string; template?: string } | null>();
+    const log = await Log.findById(logId).lean<{
+      to: string;
+      subject: string;
+      body?: string;
+      template?: string;
+      meta?: { ticketId?: string };
+    } | null>();
     if (!log) throw new Error('Email not found');
+
+    // Ticket emails carry a QR attachment the stored body can't replay —
+    // regenerate the full email from the ticket instead.
+    if (log.template === 'ticket-confirmation' && log.meta?.ticketId) {
+      const { ticketEmailService } = await import('@/services/ticketEmailService');
+      return ticketEmailService.resendTicket(log.meta.ticketId);
+    }
+
+    const looksHtml = log.body?.trimStart().startsWith('<');
     return this.send({
       to: log.to,
       subject: log.subject,
-      text: log.body || ' ',
+      html: looksHtml ? log.body : undefined,
+      text: looksHtml ? undefined : log.body || ' ',
       template: log.template,
     });
   },

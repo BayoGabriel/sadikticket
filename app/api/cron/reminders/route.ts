@@ -45,10 +45,12 @@ export async function GET(req: NextRequest) {
           weekday: "long",
           day: "numeric",
           month: "long",
+          timeZone: "Africa/Lagos",
         });
         const time = event.startsAt.toLocaleTimeString("en-NG", {
           hour: "numeric",
           minute: "2-digit",
+          timeZone: "Africa/Lagos",
         });
         try {
           await emailTemplateService.sendTemplate("event-reminder", {
