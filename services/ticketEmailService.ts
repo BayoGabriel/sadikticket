@@ -5,6 +5,7 @@ import { EventModel, type Event } from "@/models/event";
 import { TicketTypeModel, type TicketType } from "@/models/ticketType";
 import { emailService } from "./emailService";
 import { qrCodeService } from "./qrCodeService";
+import { ticketPdfService } from "./ticketPdfService";
 import { env } from "@/lib/env";
 import { connectDb } from "@/lib/db";
 import { formatEventDate, formatEventTime } from "@/lib/format";
@@ -32,6 +33,7 @@ function ticketEmailHtml(params: {
     <p><strong>Type:</strong> ${params.ticketType}</p>
     <p><strong>Ticket code:</strong> ${params.ticketCode}</p>
     <p><img src="cid:${params.qrCid}" alt="QR Code" style="width:200px;height:200px" /></p>
+    <p>Your ticket is also attached as a PDF — it always shows, even if your email app hides images.</p>
     <p>Show this QR — or give the ticket code — at the entrance. Keep this email safe.</p>
   </div>`;
 }
@@ -43,6 +45,16 @@ type LeanTicket = Ticket & { _id: Types.ObjectId };
 async function deliver(t: LeanTicket, event: Event | null, ticketTypeName: string) {
   const qrCid = `ticket-qr-${t.ticketCode}`;
   const qrPng = await qrCodeService.toBuffer(ticketVerifyUrl(t.qrToken));
+  const when = `${formatEventDate(event?.startsAt ?? new Date())} · ${formatEventTime(event?.startsAt ?? new Date())}`;
+  const pdf = await ticketPdfService.build({
+    eventName: event?.name ?? "Your Event",
+    when,
+    venueName: event?.venueName ?? undefined,
+    holderName: t.holderName,
+    ticketType: ticketTypeName,
+    ticketCode: t.ticketCode,
+    qrPng,
+  });
   const html = ticketEmailHtml({
     eventName: event?.name ?? "Your Event",
     venueName: event?.venueName ?? undefined,
@@ -59,6 +71,11 @@ async function deliver(t: LeanTicket, event: Event | null, ticketTypeName: strin
       subject: `Your ticket for ${event?.name ?? "event"}`,
       html,
       attachments: [
+        {
+          filename: `ticket-${t.ticketCode}.pdf`,
+          content: pdf,
+          contentType: "application/pdf",
+        },
         {
           filename: `ticket-${t.ticketCode}.png`,
           content: qrPng,
